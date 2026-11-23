@@ -567,10 +567,14 @@ class MobileTrade:
 
     def invoice_size(self, row, ppm):
         from robosats_invoice import payout_amount
-        gross = row.get('invoice_amount')
-        if (row.get('status') not in {6, 8} or row.get('is_swap') is True
-                or row.get('maker_locked') is not True
-                or row.get('taker_locked') is not True or type(gross) is not int or gross <= 0):
+        retry = row.get('status') == 15
+        if retry and row.get('invoice_expired') is not True:
+            raise BridgeError('RoboSats is still retrying your payout. Wait for the replacement invoice button or check /trade.')
+        gross = row.get('trade_satoshis', row.get('invoice_amount')) if retry else row.get('invoice_amount')
+        ready = (retry and row.get('invoice_expired') is True) or (
+            row.get('status') in {6, 8} and row.get('maker_locked') is True
+            and row.get('taker_locked') is True)
+        if (not ready or row.get('is_swap') is True or type(gross) is not int or gross <= 0):
             raise BridgeError('RoboSats is not ready for a buyer payout invoice. Check /trade.')
         return payout_amount(gross, ppm)
 
@@ -630,7 +634,8 @@ class MobileTrade:
             payload = {'action': 'update_invoice', 'routing_budget_ppm': ppm,
                        'invoice': self.sign(action['invoice'])}
         result = self.write(payload)
-        expected = {10, 13, 14} if payload['action'] == 'confirm' else {7, 9}
+        expected = ({10, 13, 14} if payload['action'] == 'confirm' else
+                    {13, 14} if row.get('status') == 15 else {7, 9})
         if not owns_trade(result, self.order_id) or result.get('status') not in expected:
             raise BridgeError('RoboSats did not report the expected state. Check /trade before retrying.')
         self.send('RoboSats accepted the update. Use /trade for the current status.')
@@ -665,6 +670,23 @@ class MobileTrade:
             text = f'{self.name} #{self.order_id} · Payment marked sent. Waiting for the seller to release escrow.'
         if status == 14:
             text = f'{self.name} #{self.order_id} · Trade completed successfully ✅'
+        if status == 15:
+            text = (f'{self.name} #{self.order_id} · Lightning payout could not be routed\n')
+            if row.get('invoice_expired') is True:
+                text += ('RoboSats needs a new payout invoice. Choose a routing budget, '
+                         'then create a fresh invoice for the exact amount shown. '
+                         'You do not need to pay the seller again.')
+                try:
+                    self.invoice_size(row, 0)
+                except BridgeError:
+                    text += '\nCould not verify the payout amount. Check /trade again.'
+                else:
+                    buttons.append({'text': '⚡ Replace payout invoice',
+                                    'callback_data': f'fees:sats:{self.order_id}'})
+            else:
+                text += ('RoboSats is retrying your payout automatically. '
+                         'If a new invoice is needed, a replacement button will appear here. '
+                         'You can also check /trade. You do not need to pay the seller again.')
         if connected:
             prefix = f'{self.name} #{self.order_id} · '
             detail = text.removeprefix(prefix)
@@ -696,6 +718,7 @@ class MobileTrade:
                 elif data == f'invoice:{self.order_id}':
                     self.plan_invoice(1000)
                 elif data in {f'fees:sats:{self.order_id}', f'fees:ppm:{self.order_id}'}:
+                    self.invoice_size(self.current(), 0)
                     unit = data.split(':')[1]
                     prompt = self.telegram('sendMessage', {'chat_id': self.chat,
                         'text': f'Reply with your routing budget in {unit}, using a whole number.',

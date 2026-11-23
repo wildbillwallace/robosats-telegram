@@ -102,6 +102,33 @@ class Tests(unittest.TestCase):
                 self.assertNotIn('reply_markup', sent)
                 self.assertNotIn('reply_markup', complete)
 
+    def test_replacement_button_arrives_when_retry_permission_changes_without_status_change(self):
+        from types import SimpleNamespace
+        from robosats_mobile import MobileTrade
+
+        with tempfile.TemporaryDirectory() as directory:
+            order = 876543
+            responses = [self.response(15, is_buyer=True), self.response(15, is_buyer=True),
+                         self.response(15, is_buyer=True, invoice_expired=True, trade_satoshis=1_250_000),
+                         self.response(15, is_buyer=True, invoice_expired=True, trade_satoshis=1_250_000),
+                         self.response(13, is_buyer=True), self.response(14, is_buyer=True)]
+            states = [m.snapshot(row, order, include_trade=True) for row in responses]
+            trade = MobileTrade(1, order, 'Temple', Mock(), Mock(), Mock(), Mock())
+            bridge = SimpleNamespace(trade=trade, nostr=None)
+            args = SimpleNamespace(command='run', coordinator='temple', order=order, interval=30,
+                                   config=Path(directory) / 'config.json')
+            with patch.object(m, 'fetch', side_effect=states), patch.object(m, 'tor_port', return_value=9050), \
+                 patch.object(m, 'poll_trade_updates'), patch.object(m, 'wait_for_next_check'), \
+                 patch('builtins.print'), patch.object(m, 'telegram') as send:
+                m.run(args, {'port': 9050}, bridge)
+            waiting, replace, sending, complete = [call.args[-1] for call in send.call_args_list]
+            self.assertIn('retrying your payout automatically', waiting['text'])
+            self.assertNotIn('reply_markup', waiting)
+            self.assertEqual(replace['reply_markup']['inline_keyboard'][0][0]['text'],
+                             '⚡ Replace payout invoice')
+            self.assertNotIn('reply_markup', sending)
+            self.assertIn('Trade completed successfully ✅', complete['text'])
+
     def test_telegram_failure_and_secret_redaction(self):
         s=Mock(); s.post.side_effect=requests.ConnectionError('secret URL')
         with self.assertRaises(m.MonitorError) as c:

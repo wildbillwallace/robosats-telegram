@@ -231,6 +231,8 @@ def snapshot(response, order, include_peer=False, include_trade=False):
     state = {'status': status, 'escrow_locked': data['escrow_locked']}
     if include_trade and data.get('is_buyer') is True:
         state['trade_details'] = data
+        if status == 15:
+            state['invoice_expired'] = data.get('invoice_expired') is True
     if include_peer and status in CHAT_STATUSES:
         state['peer'] = data.get('maker_nick')
         keys = (data.get('taker_nostr_pubkey'), data.get('maker_nostr_pubkey'))

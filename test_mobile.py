@@ -304,6 +304,57 @@ class MobileTests(TestCase):
         self.assertIn('1,244,500-sat', bot.call_args.args[1]['text'])
         self.assertIn('5,500 sats, 4,400 ppm', bot.call_args.args[1]['text'])
 
+    def test_failed_payout_can_replace_invoice_with_unlocked_bonds(self):
+        row = trade(15, invoice_expired=True, trade_satoshis=1_250_000,
+                    maker_locked=False, taker_locked=False, escrow_locked=False)
+        read, write = Mock(return_value=row), Mock(return_value=trade(13))
+        bot, sign = Mock(return_value={'message_id': 42}), Mock(return_value='signed')
+        mobile = MobileTrade(123, 3, 'Temple', read, write, sign, bot)
+        notice = mobile.status_message(row)
+        self.assertIn('You do not need to pay the seller again', notice['text'])
+        button = notice['reply_markup']['inline_keyboard'][0][0]
+        self.assertEqual(button['text'], '⚡ Replace payout invoice')
+        mobile.handle(callback(button['callback_data']))
+        mobile.handle({'message': {'text': '3000', 'reply_to_message': {'message_id': 42}}})
+        self.assertEqual(mobile.invoice_plan[:2], (2400, 1_247_000))
+        mobile.handle({'message': {'text': 'lnbc12470000n1' + 'q' * 111}})
+        write.assert_not_called()
+        nonce = mobile.confirmation[0]
+        mobile.handle(callback('trade:' + nonce))
+        mobile.handle(callback('trade:' + nonce))
+        write.assert_called_once_with({'action': 'update_invoice', 'routing_budget_ppm': 2400,
+                                       'invoice': 'signed'})
+        self.assertIn('accepted the update', str(bot.call_args_list))
+
+    def test_replacement_is_blocked_during_automatic_retries_and_after_state_changes(self):
+        from robosats_bridge import BridgeError
+
+        ready = trade(15, invoice_expired=True, trade_satoshis=1_250_000)
+        read, write, sign = Mock(), Mock(), Mock()
+        mobile = MobileTrade(123, 3, 'Temple', read, write, sign, Mock())
+        for row in (trade(15, trade_satoshis=1_250_000),
+                    trade(15, invoice_expired=False, trade_satoshis=1_250_000),
+                    dict(ready, trade_satoshis=None), dict(ready, trade_satoshis=True),
+                    dict(ready, is_swap=True), trade(13, invoice_amount=1_250_000),
+                    trade(14, invoice_amount=1_250_000)):
+            with self.subTest(row=row):
+                read.return_value = row
+                self.assertNotIn('reply_markup', mobile.status_message(row))
+                with self.assertRaises(BridgeError):
+                    mobile.plan_invoice(3000, 'sats')
+                mobile.handle(callback('fees:sats:3'))
+                self.assertIsNone(mobile.budget_prompt)
+        for changed in (trade(13), trade(14), trade(15, invoice_expired=False),
+                        dict(ready, trade_satoshis=1_240_000), dict(ready, is_buyer=False)):
+            read.return_value = ready
+            mobile.plan_invoice(3000, 'sats')
+            mobile.handle({'message': {'text': 'lnbc12470000n1' + 'q' * 111}})
+            nonce = mobile.confirmation[0]
+            read.return_value = changed
+            mobile.handle(callback('trade:' + nonce))
+        write.assert_not_called()
+        sign.assert_not_called()
+
     def test_expired_telegram_spinner_does_not_block_invoice_button(self):
         from unittest.mock import patch
         import robosats_monitor as monitor

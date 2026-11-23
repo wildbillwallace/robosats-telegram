@@ -90,6 +90,8 @@ After taking an offer through Telegram, open RoboSats on your computer. Select t
 2. When the trade is ready for payment, you can [message the seller directly from Telegram](#chat-with-the-seller-in-telegram).
 3. When the bot says **Ready for payment**, it shows the order amount and currency. Agree on payment details with the seller in chat, then send the payment using the agreed method. Tap **Confirm Sent** only after paying, and complete the follow-up confirmation in Telegram. Watch for the final order status and check the receiving wallet for your Lightning payout.
 
+If Lightning routing fails, RoboSats retries automatically. When it allows a new invoice, the bot shows **⚡ Replace payout invoice**. Tap it, reply to the routing budget prompt with your allowance in sats, then create a fresh invoice for the exact amount shown, paste it into the bot chat, and confirm. You can also change the budget in ppm. Send `/trade` to refresh the status. You do not need to pay the seller again.
+
 Keep the RoboSats order available for your first live trade. If Telegram is delayed or a trade action has an uncertain result, check the order in RoboSats before retrying.
 
 <p>
