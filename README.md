@@ -117,7 +117,7 @@ Seller replies appear in the same bot chat when the bridge receives them. If the
 
 #### How the API and Nostr work together
 
-- **Order actions** use the coordinator API. This includes browsing and taking offers, checking escrow and order status, submitting payout invoices, and marking the payment as sent.
+- **Order actions** use the coordinator API. The bridge uses your unlocked robot key on your computer to sign requests that take or release an offer, submit a payout invoice, or mark payment as sent. Browsing and checking order status don’t need an action signature.
 - **Outgoing chat** uses the routes available for the order. When the order has both traders’ Nostr keys, the bridge tries the Nostr relays. When the coordinator also provides a peer chat key, the bridge also tries its encrypted API chat.
 - **Incoming chat** uses Nostr when the order provides both traders’ Nostr keys. For orders without those keys, it forwards replies from the coordinator’s API chat. If Nostr checks keep failing, the bot alerts you to check the chat in RoboSats.
 

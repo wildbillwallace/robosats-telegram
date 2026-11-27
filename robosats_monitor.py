@@ -254,8 +254,10 @@ def coordinator_request(cfg, endpoint, params, chat_payload=None, *, order_paylo
             payload = chat_payload
         elif (order_payload is not None and endpoint == '/api/order/' and cfg.get('auth')
               and type(params.get('order_id')) is int
+              and isinstance(order_payload.get('signature'), str) and order_payload['signature']
               and (order_payload.get('action') in {'take', 'update_invoice', 'confirm'}
-                   or order_payload == {'action': 'cancel', 'cancel_status': 1})):
+                   or (order_payload.get('action') == 'cancel' and order_payload.get('cancel_status') == 1
+                       and set(order_payload) == {'action', 'cancel_status', 'signature'}))):
             payload = order_payload
         else:
             raise MonitorError('Unexpected POST destination.')
@@ -720,17 +722,27 @@ def robot_signing_token(cfg, seed=None, interactive_search=True):
         raise BridgeError('Could not unlock the saved robot’s signing key.') from None
 
 
-def start_bridge(args, cfg, seed=None, interactive_search=True):
+def open_robot_keys(cfg, seed, interactive_search=False):
     token = robot_signing_token(cfg, seed, interactive_search)
     try:
-        response = coordinator_get(cfg, '/api/robot/', {})
-        robot = response.json()
-        if response.status_code != 200 or not all(isinstance(robot.get(key), str) and robot[key]
-                   for key in ('public_key', 'encrypted_private_key')):
-            raise BridgeError('The coordinator did not return the robot’s chat keys.')
+        robot = lookup_robot(cfg, cfg['auth'])
+        if robot is None or not all(isinstance(robot.get(key), str) and robot[key]
+                                    for key in ('public_key', 'encrypted_private_key')):
+            raise BridgeError('The coordinator did not return the robot’s signing keys.')
         temp, keys = open_keys(robot, token)
-    except (MonitorError, ValueError, AttributeError, ImportError, OSError):
-        raise BridgeError('Could not unlock the active robot’s chat keys.') from None
+    except (MonitorError, ImportError, OSError):
+        raise BridgeError('Could not unlock the selected robot’s signing keys.') from None
+    return temp, keys, token
+
+
+def signed_order_action(cfg, order_id, payload, keys):
+    content = f"{payload['action']}:{order_id}:{cfg['coordinator']}"
+    signed = {**payload, 'signature': keys.clearsign(content)}
+    return mobile_request(cfg, '/api/order/', {'order_id': order_id}, signed)
+
+
+def start_bridge(args, cfg, seed=None, interactive_search=True):
+    temp, keys, token = open_robot_keys(cfg, seed, interactive_search)
     try:
         _, onion = COORDINATORS[args.coordinator]
         relay = onion.replace('http://', 'ws://', 1) + '/relay/'
@@ -742,8 +754,8 @@ def start_bridge(args, cfg, seed=None, interactive_search=True):
         from robosats_mobile import MobileTrade
         bridge.trade = MobileTrade(int(cfg['chat']), args.order, bridge.name,
             lambda: mobile_request(cfg, '/api/order/', {'order_id': args.order}),
-            lambda payload: mobile_request(cfg, '/api/order/', {'order_id': args.order}, payload),
-            keys.sign_invoice, lambda method, params: bridge_telegram(cfg, method, params))
+            lambda payload: signed_order_action(cfg, args.order, payload, keys),
+            keys.clearsign, lambda method, params: bridge_telegram(cfg, method, params))
         return temp, bridge
     except BaseException:
         close_keys(temp)
@@ -869,16 +881,22 @@ def browse_offers(args, cfg, *, prompt_for_garage=False):
     def order(alias, order_id):
         return mobile_request(runtime_for(alias), '/api/order/', {'order_id': order_id})
 
+    def write_order(runtime, order_id, payload):
+        if garage_seed is None:
+            raise BridgeError('Unlock your Garage Key on the computer to authorize order actions.')
+        temp, keys, _ = open_robot_keys(runtime, garage_seed)
+        try:
+            return signed_order_action(runtime, order_id, payload, keys)
+        finally:
+            close_keys(temp)
+
     def release(alias, order_id):
         # The unpaid taker sees status 3. The underlying coordinator order must still be public (1).
-        return mobile_request(runtime_for(alias), '/api/order/', {'order_id': order_id},
-                              {'action': 'cancel', 'cancel_status': 1})
+        return write_order(runtime_for(alias), order_id, {'action': 'cancel', 'cancel_status': 1})
 
     def take(alias, reviewed, amount):
         order_id = reviewed['id']
         candidate = runtime_for(alias)
-        if garage_seed is not None:
-            robot_signing_token(candidate, garage_seed, interactive_search=False)
         if active(alias):
             raise BridgeError('This robot already has an active trade. Tap Resume an order to continue it.')
         current = order(alias, order_id)
@@ -893,7 +911,7 @@ def browse_offers(args, cfg, *, prompt_for_garage=False):
         payload = {'action': 'take'}
         if amount is not None:
             payload['amount'] = format(amount, '.2f')
-        return mobile_request(candidate, '/api/order/', {'order_id': order_id}, payload)
+        return write_order(candidate, order_id, payload)
 
     def save_filter(key, value):
         saved = load_config(args.config)
@@ -953,6 +971,8 @@ def mobile_request(cfg, endpoint, params, payload=None):
         if isinstance(error, str) and error.startswith('The invoice hinted private routes'):
             raise BridgeError('That invoice exceeded the routing budget. Use /invoice PPM to review a different budget.')
         code = result.get('error_code') if isinstance(result, dict) else None
+        if code == 1059:
+            raise BridgeError('RoboSats rejected the robot signature. Check the order in RoboSats and verify the selected robot.')
         if type(code) is int:
             raise BridgeError(f'RoboSats declined the action (error {code}). Check the current order.')
         raise BridgeError(f'RoboSats declined the action (HTTP {response.status_code}). Check the current order.')

@@ -156,6 +156,10 @@ class BridgeTests(unittest.TestCase):
             keys_a, keys_b = [item[1] for item in loaded]
             keys_a.set_peer(b['public_key'])
             keys_b.set_peer(a['public_key'])
+            signed = keys_a.clearsign('take:42:lake')
+            content, status = keys_b.invoke(['--decrypt'], signed)
+            self.assertEqual(content.decode().strip(), 'take:42:lake')
+            self.assertTrue(any(line.startswith(f'[GNUPG:] VALIDSIG {keys_a.own} ') for line in status))
             self.assertEqual(keys_b.decrypt(keys_a.encrypt('See you in 30 minutes.')).strip(),
                              'See you in 30 minutes.')
         finally:

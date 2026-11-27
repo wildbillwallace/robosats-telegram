@@ -142,12 +142,12 @@ class ChatKeys:
         except UnicodeDecodeError:
             raise BridgeError('The reply is not readable text.') from None
 
-    def sign_invoice(self, invoice):
+    def clearsign(self, text):
         signed, _ = self.invoke(['--armor', '--digest-algo', 'SHA512', '--local-user',
-                                 self.own, '--clearsign'], invoice + '\n', True)
+                                 self.own, '--clearsign'], text + '\n', True)
         message = signed.decode('ascii').replace('\r\n', '\n')
         if not message.startswith('-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA512\n\n'):
-            raise BridgeError('Could not create the required SHA512 invoice signature.')
+            raise BridgeError('Could not create the required SHA512 robot signature.')
         return message
 
     def encrypt(self, text):

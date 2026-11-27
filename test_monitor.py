@@ -9,6 +9,35 @@ import requests
 import robosats_monitor as m
 
 class Tests(unittest.TestCase):
+    def test_order_writes_send_coordinator_bound_signatures(self):
+        for action, extra in (('take', {'amount': '25.00'}), ('cancel', {'cancel_status': 1}),
+                              ('update_invoice', {'invoice': 'signed invoice', 'routing_budget_ppm': 3000}),
+                              ('confirm', {})):
+            for alias in ('temple', 'lake'):
+                with self.subTest(action=action, alias=alias):
+                    keys = Mock()
+                    keys.clearsign.return_value = 'signed action'
+                    cfg = {'coordinator': alias, 'auth': 'fixture', 'port': 9050}
+                    order = {'action': action, **extra}
+                    with patch.object(m.subprocess, 'run', return_value=Mock(
+                            returncode=0, stdout='{"id": 42}\n200')) as curl:
+                        self.assertEqual(m.signed_order_action(cfg, 42, order, keys), {'id': 42})
+                    keys.clearsign.assert_called_once_with(f'{action}:42:{alias}')
+                    cmd = curl.call_args.args[0]
+                    self.assertEqual(cmd[-1], m.COORDINATORS[alias][1] + '/api/order/?order_id=42')
+                    input_lines = curl.call_args.kwargs['input'].splitlines()
+                    data = next(line.removeprefix('data = ') for line in input_lines if line.startswith('data = '))
+                    self.assertEqual(json.loads(json.loads(data)), {**order, 'signature': 'signed action'})
+                    self.assertNotIn('signature', order)
+
+    def test_cancel_guard_requires_signature_and_unpaid_cancel_status(self):
+        cfg = {'coordinator': 'lake', 'auth': 'fixture', 'port': 9050}
+        for payload in ({'action': 'cancel', 'cancel_status': 1},
+                        {'action': 'cancel', 'cancel_status': 3, 'signature': 'signed action'}):
+            with patch.object(m.subprocess, 'run') as curl, self.assertRaises(m.MonitorError):
+                m.coordinator_request(cfg, '/api/order/', {'order_id': 42}, order_payload=payload)
+            curl.assert_not_called()
+
     def response(self, status=7, escrow=False, http=200, **extra):
         r = Mock(status_code=http)
         r.json.return_value = dict(id=876543, is_taker=True, is_participant=True,
