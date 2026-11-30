@@ -551,6 +551,7 @@ class MobileTrade:
         self.chat, self.order_id, self.name = chat, order_id, name
         self.read, self.write, self.sign, self.telegram = read, write, sign, telegram
         self.invoice_plan = self.confirmation = self.budget_prompt = None
+        self.accepted_actions = 0
 
     def send(self, text, buttons=()):
         params = {'chat_id': self.chat, 'text': text}
@@ -638,6 +639,7 @@ class MobileTrade:
                     {13, 14} if row.get('status') == 15 else {7, 9})
         if not owns_trade(result, self.order_id) or result.get('status') not in expected:
             raise BridgeError('RoboSats did not report the expected state. Check /trade before retrying.')
+        self.accepted_actions += 1
         self.send('RoboSats accepted the update. Use /trade for the current status.')
 
     def status_message(self, row, *, connected=False):

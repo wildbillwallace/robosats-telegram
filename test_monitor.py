@@ -131,6 +131,40 @@ class Tests(unittest.TestCase):
                 self.assertNotIn('reply_markup', sent)
                 self.assertNotIn('reply_markup', complete)
 
+    def test_accepted_invoice_discards_payout_prompt_queued_in_same_poll(self):
+        from types import SimpleNamespace
+        from robosats_mobile import MobileTrade
+
+        with tempfile.TemporaryDirectory() as directory:
+            order = 876543
+            setup = self.response(8, True, is_buyer=True, maker_locked=True, taker_locked=True,
+                                  invoice_amount=1_000_000)
+            ready = self.response(9, True, is_buyer=True, amount='25.00', currency=1)
+            done = self.response(14, is_buyer=True)
+            trade = MobileTrade(1, order, 'Temple', setup.json, Mock(side_effect=ready.json),
+                                Mock(return_value='signed'), Mock())
+            trade.confirm('Submit invoice?', {'action': 'update_invoice', 'sats': 999_000,
+                                              'routing_budget_ppm': 1000, 'invoice': 'fixture'})
+            nonce = trade.confirmation[0]
+            bridge = SimpleNamespace(trade=trade, nostr=None)
+            args = SimpleNamespace(command='run', coordinator='temple', order=order, interval=30,
+                                   config=Path(directory) / 'config.json')
+            snapshots = [m.snapshot(row, order, include_trade=True) for row in (setup, ready, done)]
+            with patch.object(m, 'fetch', side_effect=snapshots), patch.object(m, 'tor_port', return_value=9050), \
+                 patch.object(m, 'poll_trade_updates') as poll, \
+                 patch.object(m, 'poll_chat'), patch.object(m, 'wait_for_next_check'), \
+                 patch('builtins.print'), patch.object(m, 'telegram') as send:
+                def confirm_during_first_poll(*args):
+                    if poll.call_count == 1:
+                        trade.submit_confirmation(nonce)
+
+                poll.side_effect = confirm_during_first_poll
+                m.run(args, {'port': 9050}, bridge)
+            self.assertIn('accepted the update', trade.telegram.call_args.args[1]['text'])
+            payment, complete = [call.args[-1] for call in send.call_args_list]
+            self.assertIn('Ready for payment', payment['text'])
+            self.assertIn('Trade completed successfully', complete['text'])
+
     def test_replacement_button_arrives_when_retry_permission_changes_without_status_change(self):
         from types import SimpleNamespace
         from robosats_mobile import MobileTrade

@@ -485,7 +485,13 @@ def run(args, cfg, bridge=None):
                     # If we saw the order before chat opened, the first message is new.
                     state.setdefault('chat_baseline', False)
                 if bridge is not None:
+                    accepted = trade.accepted_actions if trade is not None else 0
                     poll_trade_updates(bridge, current['status'] in {9, 10}, peer_key, participants)
+                    if trade is not None and trade.accepted_actions != accepted:
+                        # The order changed after the snapshot used to queue these notices.
+                        state['pending'] = [item for item in state['pending'] if not isinstance(item, dict)]
+                        save(statepath, state)
+                        continue
                 if current['status'] in CHAT_STATUSES:
                     if bridge and bridge.nostr and participants:
                         try:
