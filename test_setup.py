@@ -49,6 +49,19 @@ class SetupTests(unittest.TestCase):
                 else:
                     save.assert_not_called()
 
+    def test_retired_coordinator_filter_falls_back_to_all_coordinators(self):
+        from types import SimpleNamespace
+        from robosats_monitor import browse_offers
+
+        args = SimpleNamespace(config=Path('test-settings'), unlock=False)
+        cfg = {'port': 9050, 'offer_coordinator': 'gumpellite'}
+        with patch('robosats_monitor.session_garage_seed', return_value=None), \
+             patch('robosats_offers.run_offer_browser', return_value=None) as launch:
+            browse_offers(args, cfg)
+        settings, _, coordinators = launch.call_args.args[:3]
+        self.assertIsNone(settings.get('offer_coordinator'))
+        self.assertNotIn('gumpellite', coordinators)
+
     def test_pairing_requires_the_expected_private_chat_and_code(self):
         def update(number, sender, chat, kind, text):
             return {

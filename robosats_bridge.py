@@ -12,14 +12,13 @@ import time
 from robosats_platform import gpg_tool, lock_file
 
 
-# Mainnet federation relays from the RoboSats v0.8.8 roster.
+# Mainnet federation relays from the RoboSats v0.8.9 roster.
 FEDERATION_RELAYS = (
     'ws://ngdk7ocdzmz5kzsysa3om6du7ycj2evxp2f2olfkyq37htx3gllwp2yd.onion/relay/',
     'ws://4t4jxmivv6uqej6xzx2jx3fxh75gtt65v3szjoqmc4ugdlhipzdat6yd.onion/relay/',
     'ws://librebazovfmmkyi2jekraxsuso3mh622avuuzqpejixdl5dhuhb4tid.onion/relay/',
     'ws://2enoseg66hme76khjjn2qvrhipnzwgwa44mewgrdphrxbhzcxd2vdiqd.onion/relay/',
     'ws://ammannjgzybw4qm2odmci7xgolh5grzijidacjxose5tthm375dcopad.onion/relay/',
-    'ws://jvnfeiy3aizcpva6zekd3v6o5kpzduqeeqqihhtudhuqqa7e5jzm7kyd.onion/relay/',
 )
 
 class BridgeError(Exception):

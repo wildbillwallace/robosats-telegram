@@ -12,7 +12,7 @@ When you’re ready to buy, open your private bot chat on your phone and tap **B
 
 The bridge uses the **RoboSats coordinator API** for order actions and supports both **Nostr trade chat** and **coordinator API chat**.
 
-This independent project supports **mainnet BTC buy orders taken from the public book**. The bridge lists Temple of Sats, The Big Lake, LibreBazaar, FreePort, Ammanaya, and Gumpellite using their mainnet Tor addresses from the [RoboSats federation roster](https://github.com/RoboSats/robosats/blob/main/frontend/static/federation.json). You can switch devices during a trade in either direction. [Continue a desktop order on your phone](#resume-a-buy-order-from-desktop) or [open a Telegram-started order on desktop](#continue-a-telegram-order-on-desktop).
+This independent project supports **mainnet BTC buy orders taken from the public book**. The bridge lists Temple of Sats, The Big Lake, LibreBazaar, FreePort, and Ammanaya using their mainnet Tor addresses from the [RoboSats federation roster](https://github.com/RoboSats/robosats/blob/main/frontend/static/federation.json). You can switch devices during a trade in either direction. [Continue a desktop order on your phone](#resume-a-buy-order-from-desktop) or [open a Telegram-started order on desktop](#continue-a-telegram-order-on-desktop).
 
 ## 1. Install
 

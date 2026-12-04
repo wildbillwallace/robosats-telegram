@@ -28,7 +28,6 @@ COORDINATORS = {
     'bazaar': ('LibreBazaar', 'http://librebazovfmmkyi2jekraxsuso3mh622avuuzqpejixdl5dhuhb4tid.onion'),
     'freeport': ('FreePort', 'http://2enoseg66hme76khjjn2qvrhipnzwgwa44mewgrdphrxbhzcxd2vdiqd.onion'),
     'ammanaya': ('Ammanaya', 'http://ammannjgzybw4qm2odmci7xgolh5grzijidacjxose5tthm375dcopad.onion'),
-    'gumpellite': ('Gumpellite', 'http://jvnfeiy3aizcpva6zekd3v6o5kpzduqeeqqihhtudhuqqa7e5jzm7kyd.onion'),
 }
 
 HOME = settings_directory()
@@ -848,6 +847,8 @@ def browse_offers(args, cfg, *, prompt_for_garage=False):
     from robosats_mobile import MobileOffers, terms
     from robosats_offers import book, matches_filters, run_offer_browser
 
+    if cfg.get('offer_coordinator') not in COORDINATORS:
+        cfg.pop('offer_coordinator', None)
     garage_seed = session_garage_seed(args.config)
     if garage_seed is None and args.unlock:
         garage_seed = decode_garage_key(read_garage_key())
